@@ -33,24 +33,31 @@ const VERIFIED_ROLE_ID = firstEnv(['DISCORD_VERIFIED_ROLE_ID', 'VERIFIED_ROLE_ID
 const SCOPES = cleanEnv('DISCORD_SCOPES', 'identify email guilds.join');
 const INVITE_URL = cleanEnv('DISCORD_INVITE_URL');
 const LOG_WEBHOOK = cleanEnv('DISCORD_LOG_WEBHOOK_URL');
-const SUCCESS_REDIRECT_URL = cleanEnv('SUCCESS_REDIRECT_URL');
+const RETIRED_STATUS_CHANNEL_ID = '1519861969606279331';
+const DEFAULT_VERIFY_CHANNEL_ID = '1508197311866736821';
+const configuredSuccessUrl = cleanEnv('SUCCESS_REDIRECT_URL');
+const SUCCESS_REDIRECT_URL = configuredSuccessUrl.includes(RETIRED_STATUS_CHANNEL_ID) ? '' : configuredSuccessUrl;
 const STATE_SECRET = firstEnv(['OAUTH_STATE_SECRET', 'AUTH_STATE_SECRET', 'JWT_SECRET'], CLIENT_SECRET || BOT_TOKEN || 'tempeststore-state-secret');
 const REDIRECT_URI = firstEnv(['DISCORD_REDIRECT_URI', 'AUTH_REDIRECT_URI'], `${PUBLIC_URL}/auth/discord/callback`).replace(/\/$/, '');
 const MONGO_URI = firstEnv(['MONGO_URI', 'MONGODB_URI', 'DATABASE_URL']);
 
 // O canal de status exibe a confirmação após o OAuth.
-const VERIFY_STATUS_CHANNEL_ID = firstEnv([
+const configuredStatusChannel = firstEnv([
   'VERIFY_STATUS_CHANNEL_ID',
   'AUTH_STATUS_CHANNEL_ID',
   'DISCORD_VERIFY_CHANNEL_ID',
   'DISCORD_VERIFICATION_CHANNEL_ID'
-], '1519861969606279331');
-const STORE_CHANNEL_ID = firstEnv([
+], DEFAULT_VERIFY_CHANNEL_ID);
+const VERIFY_STATUS_CHANNEL_ID = configuredStatusChannel === RETIRED_STATUS_CHANNEL_ID
+  ? DEFAULT_VERIFY_CHANNEL_ID
+  : configuredStatusChannel;
+const configuredStoreChannel = firstEnv([
   'STORE_CHANNEL_ID',
   'SHOP_CHANNEL_ID',
   'LOJA_CHANNEL_ID',
   'DISCORD_STORE_CHANNEL_ID'
 ], '1508197315889070130');
+const STORE_CHANNEL_ID = configuredStoreChannel === RETIRED_STATUS_CHANNEL_ID ? '1508197315889070130' : configuredStoreChannel;
 const VERIFY_STATUS_DELETE_MS = Math.max(15000, Number(firstEnv(['VERIFY_STATUS_DELETE_MS', 'AUTH_STATUS_DELETE_MS'], '20000')) || 20000);
 const ROLE_APPLY_RETRIES = Math.max(1, Number(firstEnv(['ROLE_APPLY_RETRIES', 'DISCORD_ROLE_APPLY_RETRIES'], '4')) || 4);
 const ROLE_APPLY_RETRY_MS = Math.max(250, Number(firstEnv(['ROLE_APPLY_RETRY_MS', 'DISCORD_ROLE_APPLY_RETRY_MS'], '1200')) || 1200);
