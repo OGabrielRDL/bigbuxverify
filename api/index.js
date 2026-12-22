@@ -38,21 +38,20 @@ const STATE_SECRET = firstEnv(['OAUTH_STATE_SECRET', 'AUTH_STATE_SECRET', 'JWT_S
 const REDIRECT_URI = firstEnv(['DISCORD_REDIRECT_URI', 'AUTH_REDIRECT_URI'], `${PUBLIC_URL}/auth/discord/callback`).replace(/\/$/, '');
 const MONGO_URI = firstEnv(['MONGO_URI', 'MONGODB_URI', 'DATABASE_URL']);
 
-// Mensagem temporaria no canal #verifique-se depois do OAuth.
-// Defaults pedidos pelo cliente, mas pode sobrescrever pela Vercel sem editar codigo.
+// O canal de status exibe a confirmação após o OAuth.
 const VERIFY_STATUS_CHANNEL_ID = firstEnv([
   'VERIFY_STATUS_CHANNEL_ID',
   'AUTH_STATUS_CHANNEL_ID',
   'DISCORD_VERIFY_CHANNEL_ID',
   'DISCORD_VERIFICATION_CHANNEL_ID'
-], '1508197311866736821');
+], '1519861969606279331');
 const STORE_CHANNEL_ID = firstEnv([
   'STORE_CHANNEL_ID',
   'SHOP_CHANNEL_ID',
   'LOJA_CHANNEL_ID',
   'DISCORD_STORE_CHANNEL_ID'
-], '1519861969606279331');
-const VERIFY_STATUS_DELETE_MS = Math.max(1000, Number(firstEnv(['VERIFY_STATUS_DELETE_MS', 'AUTH_STATUS_DELETE_MS'], '5000')) || 5000);
+], '1508197315889070130');
+const VERIFY_STATUS_DELETE_MS = Math.max(15000, Number(firstEnv(['VERIFY_STATUS_DELETE_MS', 'AUTH_STATUS_DELETE_MS'], '20000')) || 20000);
 const ROLE_APPLY_RETRIES = Math.max(1, Number(firstEnv(['ROLE_APPLY_RETRIES', 'DISCORD_ROLE_APPLY_RETRIES'], '4')) || 4);
 const ROLE_APPLY_RETRY_MS = Math.max(250, Number(firstEnv(['ROLE_APPLY_RETRY_MS', 'DISCORD_ROLE_APPLY_RETRY_MS'], '1200')) || 1200);
 const AUTO_DETECT_GUILD_BY_ROLE = cleanEnv('AUTO_DETECT_GUILD_BY_ROLE', 'true') !== 'false';
@@ -508,8 +507,8 @@ async function sendVerifyStatusMessage({ guildId, user, alreadyVerified, roleApp
   const content = alreadyVerified
     ? `${mention} ✅ **Você já está verificado.**`
     : (roleApplied
-      ? `${mention} ✅ **Sucesso na verificação!** Já pode entrar na loja: ${storeMention}`
-      : `${mention} ⚠️ **Verificação concluída**, mas o cargo não foi aplicado. Chame o suporte.`);
+      ? `${mention} ✅ **Você se verificou no servidor!** Acesse ${storeMention}.`
+      : `${mention} ⚠️ **Não consegui aplicar o cargo Verificado.** Chame o suporte.`);
 
   try {
     const msg = await discordFetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
@@ -523,8 +522,9 @@ async function sendVerifyStatusMessage({ guildId, user, alreadyVerified, roleApp
         allowed_mentions: { users: [String(user.id)], roles: [], parse: [] }
       })
     });
-    const deleteResult = await deleteTemporaryMessageAfterDelay(channelId, msg.id);
-    return { ok: true, messageId: msg.id, guildId, deleted: !!deleteResult.ok };
+    const cleanup = deleteTemporaryMessageAfterDelay(channelId, msg.id);
+    if (process.env.VERCEL) require('@vercel/functions').waitUntil(cleanup);
+    return { ok: true, messageId: msg.id, guildId };
   } catch (error) {
     console.warn('[VerifyStatus] Falha ao enviar mensagem temporaria:', error.data || error.message || error);
     return { ok: false, reason: error.message || 'send_failed' };
@@ -605,7 +605,8 @@ async function joinGuildAndApplyRole({ guildId, userId, accessToken }) {
 }
 
 function getReturnUrl(guildId) {
-  return SUCCESS_REDIRECT_URL || (guildId ? `https://discord.com/channels/${guildId}` : INVITE_URL || '/');
+  const statusPath = VERIFY_STATUS_CHANNEL_ID ? `/${VERIFY_STATUS_CHANNEL_ID}` : '';
+  return SUCCESS_REDIRECT_URL || (guildId ? `https://discord.com/channels/${guildId}${statusPath}` : INVITE_URL || '/');
 }
 
 
@@ -792,23 +793,24 @@ async function handleAuthCallback(req, res) {
       mongoSaved: mongoResult.ok,
       mongoSkipped: mongoResult.skipped
     });
+    const verified = joinResult.roleApplied && mongoResult.ok;
     await sendVerifyStatusMessage({
       guildId,
       user,
-      alreadyVerified: !!joinResult.alreadyVerified,
-      roleApplied: !!joinResult.roleApplied
+      alreadyVerified: verified && joinResult.alreadyVerified,
+      roleApplied: verified
     });
 
-    let roleMsg = VERIFIED_ROLE_ID
-      ? (joinResult.alreadyVerified ? 'Você já estava verificado.' : (joinResult.roleApplied ? 'O cargo de verificado foi aplicado.' : `Você entrou no servidor, mas o cargo não foi aplicado. Motivo: ${joinResult.roleError || 'confira a posição do cargo do bot.'}`))
-      : 'Você foi autenticado e redirecionado para o servidor.';
-    if (!mongoResult.ok) {
-      roleMsg += ` A autenticação funcionou, mas não consegui salvar no MongoDB (${mongoResult.reason}). Configure o MONGO_URI da Vercel igual ao do bot para o botão Validar reconhecer esta autorização.`;
-    }
+    const title = verified
+      ? (joinResult.alreadyVerified ? 'Você já está verificado' : 'Você se verificou no servidor!')
+      : 'Verificação pendente';
+    const roleMsg = verified
+      ? 'Seu cargo Verificado está ativo na BigBuxx.'
+      : 'Não consegui confirmar o cargo Verificado. Tente novamente ou fale com a equipe.';
 
     return res.send(renderResultPage({
-      ok: true,
-      title: 'Verificação concluída',
+      ok: verified,
+      title,
       message: roleMsg,
       user,
       guildId
