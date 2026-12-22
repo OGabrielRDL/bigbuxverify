@@ -647,7 +647,7 @@ function renderResultPage({ ok, title, message, user, guildId }) {
       <div class="orb orb-one"></div>
       <div class="orb orb-two"></div>
       <div class="result-identity" aria-hidden="true">
-        <span class="identity-logo"><img src="/assets/bigbux-logo.png" alt="" /></span>
+        <span class="identity-logo"><img src="/logo.gif" alt="" /></span>
         <span class="identity-line"></span>
         <span class="identity-avatar"><img src="${htmlEscape(avatar)}" alt="" /></span>
       </div>
